@@ -1,5 +1,9 @@
 name: Release Howland
 
+# Normal dispatch and tag pushes hand the combined app to Howland for Linux
+# verification. No native runner, upload or publication follows that path.
+# The split Electron and server release contract below is opt-in legacy mode.
+
 # ONE DISPATCH BUILDS EVERY HEAD THE RELEASE PAGE CARRIES. Desktop (six OS/arch legs) builds from
 # this one workflow and prepares assets for the SAME howland-v<version> release, the way Magpie's
 # release.yml does. The server publishes onto the same release from the howland repo — a different
@@ -55,6 +59,11 @@ on:
       - 'howland-v*'
   workflow_dispatch:
     inputs:
+      build_mode:
+        description: 'Verify the combined Howland app or explicitly use the old release train'
+        type: choice
+        options: [desktop-check, legacy]
+        default: desktop-check
       tag:
         description: 'Release tag to create/attach (e.g. howland-v1.0.0)'
         required: true
@@ -83,25 +92,11 @@ on:
       accepted_rc_version:
         description: 'Accepted RC version'
         type: string
-      # SELECTIVE BUILDS (owner order 2026-08-25: "test the Mac server first, then widen").
-      # One boolean per platform, DEFAULT TRUE, and a tag push carries no inputs at all, so the
-      # selection must read EMPTY as true.
-      #
-      # UNIFIED WITH MAGPIE AND HOWLAND (estate item 47, 2026-09-01 audit): same names, prefix,
-      # type and default as magpie's release.yml and howland's server-release.yml, AND the same
-      # gate SHAPE — the empty-reads-as-true resolution happens ONCE, in this workflow's
-      # existing `preflight` job (its `sel` step, below), and every downstream `if:` reads
-      # `needs.preflight.outputs.<platform> == 'true'` rather than re-deriving
-      # `github.event_name != 'workflow_dispatch' || inputs.heads_x` per site. Magpie does the
-      # identical resolution in a job it calls `version`; howland does it in its own
-      # `preflight` job (estate item 11) — the job name differs where it already differed, the
-      # outputs contract (macos/windows/linux/android, string "true"/"false") does not. openwork
-      # keeps its own platform list (android, no macos-intel/windows-arm64 split in the boolean
-      # gate — those live only in the desktop OS matrix computed below, from these outputs).
+      # Only the manual legacy preflight reads platform selections.
       heads_macos:
-        description: 'Build the macOS desktop heads'
+        description: 'Legacy only. Use billed macOS runners for the desktop'
         type: boolean
-        default: true
+        default: false
       heads_windows:
         description: 'Build the Windows desktop heads'
         type: boolean
@@ -125,6 +120,14 @@ permissions:
   actions: read
 
 jobs:
+  invalid-publication:
+    if: ${{ inputs.publish == true && inputs.build_mode != 'legacy' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo "::error::Only the explicitly selected legacy train accepts publication receipts."
+          exit 1
+
   # PREFLIGHT. Nothing perishable is discovered on a ten-times-billed runner.
   #
   # The sidecar is the real hazard here: prepare-sidecar.mjs exits 1 on a missing asset, and the
@@ -136,8 +139,52 @@ jobs:
   # It checks EXISTENCE AND NAMES. A release that exists but carries differently-named assets
   # fails a build leg exactly as hard as one that does not exist, and the names are the part that
   # drifts (see the asset table in prepare-sidecar.mjs).
+  combined-desktop:
+    if: ${{ github.repository == 'ayers-software-repair/openwork' && inputs.publish != true && inputs.build_mode != 'legacy' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the OpenWork source and workflow contract
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELECTED_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          # The private tag lookup uses this step's read-only token. Checkout
+          # and subsequent commands leave no credentials in the worktree.
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.https://github.com.helper \
+            GIT_CONFIG_VALUE_0='!gh auth git-credential' bash scripts/release/verify-contract-ci.sh
+          node --test packaging/platforms.test.mjs packaging/store-uploads.test.mjs packaging/release-lineage.test.mjs
+      - name: Hand the exact Howland source to the combined desktop check
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_PAT }}
+          SELECTED_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          target=ayers-software-repair/howland
+          source=$(gh api "repos/$target/commits/main" --jq .sha)
+          [[ "$source" =~ ^[0-9a-f]{40}$ ]]
+          pins=$(gh api "repos/$target/contents/scripts/agent/pins.json?ref=$source" --jq .content | base64 --decode)
+          expected=$(jq -er '.openwork' <<< "$pins")
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]]
+          [[ $(jq -er '.opencode' <<< "$pins") = "$(jq -er '.opencodeCommit' constants.json)" ]]
+          [[ v$(jq -er '.version' <<< "$pins") = "$(jq -er '.opencodeVersion' constants.json)" ]]
+          # Workflow-only changes can ship after Howland adopts this contract.
+          # Changes to the actual server require Howland to pin that revision first.
+          git diff --exit-code --stat "$expected" "$GITHUB_SHA" -- apps/server packages/types packages/paths \
+            packages/enterprise-mcp-client packages/free-auto packages/workbook constants.json \
+            pnpm-lock.yaml pnpm-workspace.yaml package.json patches
+          gh workflow run server-release.yml --repo "$target" --ref main \
+            -f build_mode=desktop-check -f desktop_sha="$source" \
+            -f version="${SELECTED_TAG#howland-v}" -f publish=false
+          printf 'Requested Linux verification for Howland %s from OpenWork %s. No native packaging requested.\n' "$source" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
   preflight:
-    if: ${{ github.repository == 'ayers-software-repair/openwork' && inputs.publish != true }}
+    if: ${{ github.repository == 'ayers-software-repair/openwork' && github.event_name == 'workflow_dispatch' && inputs.build_mode == 'legacy' && inputs.publish != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # THE HEADS-GATE ROUTING (estate item 47): added to this existing job rather than a new one
@@ -181,9 +228,7 @@ jobs:
           [[ "$RC_ID" =~ ^[1-9][0-9]*$ ]] || { echo '::error::public preparation requires an accepted RC run'; exit 1; }
 
       # Resolved BEFORE every other check so the selection is in the log even when one of them
-      # fails. Same case/`!= "false"` shape as magpie's version job and howland's own preflight
-      # job (estate items 11 and 47): "not false" rather than "is true", so an absent input (a
-      # tag push sends none) can never mean "skip".
+      # Require a positive selection for every legacy platform.
       - id: sel
         run: |
           set -euo pipefail
@@ -194,7 +239,7 @@ jobs:
               linux)   v="${{ inputs.heads_linux }}" ;;
               android) v="${{ inputs.heads_android }}" ;;
             esac
-            if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "$v" != "false" ]; then
+            if [ "$v" = "true" ]; then
               echo "$h=true" >> "$GITHUB_OUTPUT"
             else
               echo "$h=false" >> "$GITHUB_OUTPUT"
@@ -1750,7 +1795,7 @@ jobs:
           compression-level: 0
 
   prepared-source:
-    if: ${{ inputs.publish == true && github.repository == 'ayers-software-repair/openwork' }}
+    if: ${{ inputs.publish == true && inputs.build_mode == 'legacy' && github.repository == 'ayers-software-repair/openwork' }}
     runs-on: ubuntu-latest
     timeout-minutes: 7
     steps:
@@ -1941,5 +1986,5 @@ jobs:
           [[ "$SERVER_RUN_ID" =~ ^[1-9][0-9]*$ && "$SERVER_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
           gh workflow run server-release.yml --repo ayers-software-repair/howland \
             --ref "howland-server-v${VERSION_TAG#howland-v}" \
-            -f version="${VERSION_TAG#howland-v}" -f publish=true \
+            -f version="${VERSION_TAG#howland-v}" -f publish=true -f build_mode=legacy \
             -f prepared_run_id="$SERVER_RUN_ID" -f prepared_run_attempt="$SERVER_ATTEMPT"

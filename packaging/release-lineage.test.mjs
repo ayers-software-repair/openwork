@@ -142,3 +142,23 @@ test("a matching existing lightweight or annotated selected tag binds this check
 test("selected tag lookup failure cannot be mistaken for a fresh tag", () => {
   assert.notEqual(check([goodRun], goodJobs, { tagError: true }).status, 0);
 });
+
+test("the combined handoff requests only the exact-source Linux check", () => {
+  const workflow = workflowWithoutComments("release.yml");
+  const route = section(workflow, "  combined-desktop:", "  preflight:");
+  assert.match(workflow, /heads_macos:\s+description: [^\n]+\s+type: boolean\s+default: false/);
+  assert.ok(workflow.includes('if [ "$v" = "true" ]; then'));
+  assert.match(route, /inputs[.]publish != true && inputs[.]build_mode != 'legacy'/);
+  assert.ok(route.includes("persist-credentials: false"));
+  assert.ok(route.includes("GIT_CONFIG_KEY_0=credential.https://github.com.helper"));
+  assert.ok(route.includes("GIT_CONFIG_VALUE_0='!gh auth git-credential' bash scripts/release/verify-contract-ci.sh"));
+  assert.ok(route.includes("packaging/store-uploads.test.mjs"));
+  assert.ok(route.includes("contents/scripts/agent/pins.json?ref=$source"));
+  assert.ok(route.includes(".opencodeCommit"));
+  assert.ok(route.includes('git diff --exit-code --stat "$expected" "$GITHUB_SHA" -- apps/server'));
+  assert.match(route, /gh workflow run server-release[.]yml/);
+  assert.ok(route.includes('-f build_mode=desktop-check -f desktop_sha="$source"'));
+  assert.ok(route.includes('-f publish=false'));
+  assert.doesNotMatch(route, /desktop-mac|macos-|publish=true/);
+  assert.ok(workflow.includes("inputs.build_mode == 'legacy' && inputs.publish != true"));
+});

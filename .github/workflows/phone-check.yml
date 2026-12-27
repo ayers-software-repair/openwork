@@ -1,8 +1,9 @@
 name: Phone app check
 
-# Linux only. Proves the iPhone app before a Mac is used: the pairing link and the answers it reads
-# against the shared contract, the shared workspace it shows, and the finished project around it.
-# It uploads nothing, because the workspace comes from a private repository.
+# Linux proves the iPhone app before a Mac is used: the pairing link and the answers it reads against
+# the shared contract, the shared workspace it shows, what Look on this phone finds and accepts, and
+# the finished project around it. Then a Mac compiles it without signing. Neither uploads anything,
+# because the workspace comes from a private repository.
 on:
   pull_request:
     branches: [howland]
@@ -41,6 +42,7 @@ jobs:
           sudo gem install --no-document cocoapods -v 1.16.2
           pod install
           grep -F 'HowlandPair (1.0.0)' Podfile.lock
+          grep -F 'HowlandLook (1.0.0)' Podfile.lock
       - name: Check the workspace and its private link
         run: node --test _howland/phone/phone.test.mjs
       - name: Check the pairing link and the answers it reads
@@ -51,6 +53,15 @@ jobs:
           swiftc -swift-version 5 -warnings-as-errors ios/PairingLink.swift ios/HTTPReader.swift test/main.swift -o "$RUNNER_TEMP/link-check"
           "$RUNNER_TEMP/link-check" "$GITHUB_WORKSPACE/_howland/_platform/pairing/testdata/vectors.json"
           swiftc -swift-version 5 -parse ios/*.swift
+      - name: Check what Look on this phone finds and accepts
+        working-directory: mobile/howland-look
+        run: |
+          set -euo pipefail
+          [ -f /usr/include/sqlite3.h ] || { sudo apt-get update -q; sudo apt-get install -yq libsqlite3-dev; }
+          swiftc -swift-version 5 -warnings-as-errors -I test/sqlite ios/PhoneText.swift ios/PhoneEngine.swift \
+            ios/PhoneIndex.swift test/main.swift -lsqlite3 -o "$RUNNER_TEMP/look-check"
+          "$RUNNER_TEMP/look-check"
+          swiftc -swift-version 5 -parse ios/*.swift
       - name: Check the iPhone certificate and store profile
         env:
           APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
@@ -58,3 +69,47 @@ jobs:
           APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: python3 scripts/release/check-ios-signing.py
+
+  # Compiles only. It holds no signing secret, makes no package and keeps nothing; the build for the
+  # store is ios-submission.yml, on the same image and Xcode.
+  compile:
+    needs: phone
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select the pinned Xcode
+        run: |
+          set -euo pipefail
+          XCODE=/Applications/Xcode_26.5.app
+          [ -d "$XCODE" ] || { echo "::error::Xcode 26.5 is not installed"; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: ./.github/actions/stage-phone
+        with:
+          howland-token: ${{ secrets.RELEASES_PAT }}
+          platform-key: ${{ secrets.PLATFORM_READ_KEY }}
+      - name: Install the pods
+        working-directory: mobile/ios/App
+        run: pod install
+      - name: Compile without signing
+        working-directory: mobile/ios/App
+        run: |
+          set -euo pipefail
+          xcodebuild -quiet -workspace App.xcworkspace -scheme App -sdk iphoneos \
+            -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/compile" build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      # An iPhone on the oldest accepted iOS has no FoundationModels and must still start the app.
+      - name: Require the newer Apple framework to be optional
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/compile/Build/Products/Release-iphoneos/App.app"
+          otool -L "$app/Frameworks/HowlandLook.framework/HowlandLook" | tee /dev/stderr | grep -E 'FoundationModels.*weak'
+          test -f "$app/Frameworks/HowlandLook.framework/PrivacyInfo.xcprivacy"
+          [ "$(plutil -extract MinimumOSVersion raw "$app/Info.plist")" = 16.4 ]

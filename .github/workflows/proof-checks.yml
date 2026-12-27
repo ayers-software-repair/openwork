@@ -1,0 +1,151 @@
+# Copyright Ayers Electronics Inc. All rights reserved.
+# Two measurements on free runners: a desktop driver, and a small local model doing small jobs.
+# It uses no secrets and publishes nothing but its own results. proof/parts says what a push runs.
+name: Proof checks
+on:
+  push:
+    branches: [feature/proof-checks]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proof-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DRIVER_RELEASE: https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.86.0
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: parts
+        run: echo "parts=$(grep -v '^#' proof/parts)" >> "$GITHUB_OUTPUT"
+
+  driver-window-in-front:
+    needs: plan
+    if: contains(needs.plan.outputs.parts, 'driver')
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Fetch the driver and check it
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/driver"
+          cd "$RUNNER_TEMP/driver"
+          name=cua-driver-rs-0.86.0-darwin-x86_64.tar.gz
+          curl -fsSLO "$DRIVER_RELEASE/$name"
+          curl -fsSLO "$DRIVER_RELEASE/checksums.txt"
+          grep "  $name\$" checksums.txt | shasum -a 256 -c -
+          tar -xzf "$name"
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q pillow==12.0.0
+      - name: Ten repeats with the editor in front
+        run: |
+          set -euo pipefail
+          binary=$(find "$RUNNER_TEMP/driver" -type f -name cua-driver -perm -u+x | head -1)
+          "$RUNNER_TEMP/venv/bin/python" proof/driver_check.py trials "$binary"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: driver-in-front
+          path: results/
+          retention-days: 7
+
+  driver-telemetry:
+    needs: plan
+    if: contains(needs.plan.outputs.parts, 'driver')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Fetch the driver and check it
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb strace tcpdump >/dev/null
+          mkdir "$RUNNER_TEMP/driver"
+          cd "$RUNNER_TEMP/driver"
+          name=cua-driver-rs-0.86.0-linux-x86_64-binary.tar.gz
+          curl -fsSLO "$DRIVER_RELEASE/$name"
+          curl -fsSLO "$DRIVER_RELEASE/checksums.txt"
+          grep "  $name\$" checksums.txt | sha256sum -c -
+          tar -xzf "$name"
+      - name: Watch for posthog with telemetry off, then on as the control
+        run: |
+          set -euo pipefail
+          echo "127.0.0.2 eu.i.posthog.com" | sudo tee -a /etc/hosts >/dev/null
+          binary=$(find "$RUNNER_TEMP/driver" -type f -name cua-driver -perm -u+x | head -1)
+          xvfb-run -a python3 proof/driver_check.py telemetry "$binary"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: driver-telemetry
+          path: results/
+          retention-days: 7
+
+  small-model:
+    needs: plan
+    if: contains(needs.plan.outputs.parts, 'model')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [9B, 4B]
+        job: [photos, duplicates, shrink, sound, csv, json, python, archive]
+        include:
+          - size: 9B
+            revision: 3885219b6810b007914f3a7950a8d1b469d598a5
+            sha256: 03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8
+          - size: 4B
+            revision: e87f176479d0855a907a41277aca2f8ee7a09523
+            sha256: 00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Fetch the model server, the agent and the model, and check them
+        env:
+          SIZE: ${{ matrix.size }}
+          REVISION: ${{ matrix.revision }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick ffmpeg python3-pil >/dev/null
+          mkdir "$RUNNER_TEMP/llama" "$RUNNER_TEMP/opencode" "$RUNNER_TEMP/model"
+          cd "$RUNNER_TEMP/llama"
+          curl -fsSL -o llama.tar.gz \
+            https://github.com/ggml-org/llama.cpp/releases/download/b13729/llama-b13729-bin-ubuntu-x64.tar.gz
+          echo "13beb4f4e63e957da0488131eaf19358097f2870ecb690e42eac845575c65d9e  llama.tar.gz" | sha256sum -c -
+          tar -xzf llama.tar.gz
+          cd "$RUNNER_TEMP/opencode"
+          curl -fsSL -o opencode.tar.gz \
+            https://github.com/anomalyco/opencode/releases/download/v1.19.3/opencode-linux-x64.tar.gz
+          echo "13a8fb2978302071b86f9d7e00da9c8895f9cd846978379c3bdc6a5333536c9b  opencode.tar.gz" | sha256sum -c -
+          tar -xzf opencode.tar.gz
+          cd "$RUNNER_TEMP/model"
+          file="Qwen3.5-$SIZE-Q4_K_M.gguf"
+          curl -fsSL --retry 3 -o model.gguf \
+            "https://huggingface.co/unsloth/Qwen3.5-$SIZE-GGUF/resolve/$REVISION/$file"
+          echo "$SHA256  model.gguf" | sha256sum -c -
+      - name: The job, three times
+        env:
+          SIZE: ${{ matrix.size }}
+          JOB: ${{ matrix.job }}
+        run: |
+          set -euo pipefail
+          server=$(find "$RUNNER_TEMP/llama" -type f -name llama-server | head -1)
+          python3 proof/small_model_check.py "$server" "$RUNNER_TEMP/model/model.gguf" \
+            "$RUNNER_TEMP/opencode/opencode" "$SIZE" "$JOB"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: model-${{ matrix.size }}-${{ matrix.job }}
+          path: results/
+          retention-days: 7

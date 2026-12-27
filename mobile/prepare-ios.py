@@ -41,6 +41,12 @@ info.write_bytes(plistlib.dumps(values))
 replace(HERE / "ios/App/Podfile", r"platform :ios, '[\d.]+'", f"platform :ios, '{MINIMUM}'")
 replace(HERE / "ios/App/App.xcodeproj/project.pbxproj", r"IPHONEOS_DEPLOYMENT_TARGET = [\d.]+", f"IPHONEOS_DEPLOYMENT_TARGET = {MINIMUM}")
 
+# Only the app is signed for the store. Given to xcodebuild, these settings would reach every pod too,
+# and a pod accepts neither a profile nor the app's own identifier.
+replace(HERE / "ios/App/App.xcodeproj/project.pbxproj", r"CODE_SIGN_STYLE = Automatic;",
+        'CODE_SIGN_IDENTITY = "Apple Distribution";\n\t\t\t\tCODE_SIGN_STYLE = Manual;\n'
+        '\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "$(HOWLAND_PROFILE)";')
+
 icons = list((APP / "Assets.xcassets/AppIcon.appiconset").glob("*.png"))
 splashes = list((APP / "Assets.xcassets/Splash.imageset").glob("*.png"))
 if len(icons) != 1 or not splashes:

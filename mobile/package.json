@@ -16,7 +16,7 @@
     "howland-pair": "file:./howland-pair"
   },
   "devDependencies": {
-    "@capacitor/assets": "3.0.5",
+    "@capacitor/assets": "4.0.0",
     "@capacitor/cli": "^7.4.0",
     "typescript": "^5.6.0"
   }

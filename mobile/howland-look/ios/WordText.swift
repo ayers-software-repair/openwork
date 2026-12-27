@@ -115,16 +115,19 @@ enum WordText {
         private var length = 0
         private var inWord = false
         private var older = 0
+        private var depth = 0
 
         func read(_ xml: Data) throws {
             // Word never writes a document type or a zero byte, and both open the door to tricks.
             guard !xml.contains(0), xml.range(of: Data("<!DOCTYPE".utf8)) == nil else { throw Failure.damaged }
-            (inWord, older) = (false, 0)
+            (inWord, older, depth) = (false, 0, 0)
             let parser = XMLParser(data: xml)
             parser.shouldProcessNamespaces = true
             parser.shouldResolveExternalEntities = false
             parser.delegate = self
-            guard parser.parse() || full else { throw Failure.damaged }
+            // Not every system's parser reports a part that ends too soon, so what was opened must be closed.
+            let whole = parser.parse() && depth == 0
+            guard whole || full else { throw Failure.damaged }
             add("\n")
         }
 
@@ -139,6 +142,7 @@ enum WordText {
 
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI space: String?, qualifiedName: String?,
                     attributes: [String: String] = [:]) {
+            depth += 1
             // The same text box is often written twice, the second time for older programs.
             if name == "Fallback" { older += 1 }
             guard Self.isWord(space), older == 0 else { return }
@@ -151,6 +155,7 @@ enum WordText {
         }
 
         func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI space: String?, qualifiedName: String?) {
+            depth -= 1
             if name == "Fallback" { older -= 1 }
             guard Self.isWord(space) else { return }
             if name == "t" { inWord = false }

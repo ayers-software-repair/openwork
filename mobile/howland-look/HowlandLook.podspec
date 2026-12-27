@@ -10,7 +10,7 @@ Pod::Spec.new do |s|
   s.resources = ['PrivacyInfo.xcprivacy']
   s.ios.deployment_target = '16.4'
   s.dependency 'Capacitor'
-  s.library = 'sqlite3'
+  s.libraries = 'sqlite3', 'z'
   # Newer than the oldest iPhone the app accepts, which must still start without it.
   s.weak_framework = 'FoundationModels'
   s.swift_version = '5.9'

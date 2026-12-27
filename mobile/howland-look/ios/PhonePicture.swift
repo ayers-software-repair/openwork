@@ -11,23 +11,61 @@ enum PhonePicture {
     static let reading = 2048
     static let showing = 1600
 
-    enum Photo { case data(Data), cloud, missing }
+    /// A small copy with fewer dots than this tells nothing.
+    private static let smallest = 256
 
-    private final class Box { var photo = Photo.missing }
+    enum Photo { case picture(CGImage, small: Bool), cloud, missing }
 
-    static func photo(_ asset: PHAsset) -> Photo {
+    private final class Box {
+        var data: Data?
+        var small: UIImage?
+        var cloud = false
+    }
+
+    /// The photo itself, or if that is only in iCloud, the small copy already on the phone.
+    static func photo(_ asset: PHAsset, side: Int, small: Bool = true) -> Photo {
         let options = PHImageRequestOptions()
         options.isSynchronous = true
         options.isNetworkAccessAllowed = false
         let box = Box()
         PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, info in
-            if let data {
-                box.photo = .data(data)
-            } else if (info?[PHImageResultIsInCloudKey] as? NSNumber)?.boolValue == true {
-                box.photo = .cloud
-            }
+            box.data = data
+            box.cloud = (info?[PHImageResultIsInCloudKey] as? NSNumber)?.boolValue == true
         }
-        return box.photo
+        if let data = box.data {
+            guard let image = upright(data, side: side) else { return .missing }
+            // Photos may hand over a lesser version without saying so. Its size tells.
+            let whole = min(side, max(asset.pixelWidth, asset.pixelHeight))
+            return .picture(image, small: max(image.width, image.height) * 10 < whole * 9)
+        }
+        guard box.cloud else { return .missing }
+        guard small, let image = copy(asset, side: side) else { return .cloud }
+        return .picture(image, small: true)
+    }
+
+    /// Photos gives its fast, lesser picture only without blocking, so this waits for it. Never on the main thread.
+    private static func copy(_ asset: PHAsset, side: Int) -> CGImage? {
+        let options = PHImageRequestOptions()
+        options.deliveryMode = .fastFormat
+        options.isNetworkAccessAllowed = false
+        let box = Box()
+        let done = DispatchSemaphore(value: 0)
+        let request = PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: side, height: side),
+                                                            contentMode: .aspectFit, options: options) { image, _ in
+            box.small = image
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + 5) == .success else {
+            PHImageManager.default().cancelImageRequest(request)
+            return nil
+        }
+        guard let image = box.small else { return nil }
+        let size = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        guard max(size.width, size.height) >= CGFloat(smallest) else { return nil }
+        if image.imageOrientation == .up, let picture = image.cgImage { return picture }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }.cgImage
     }
 
     static func upright(_ data: Data, side: Int) -> CGImage? {

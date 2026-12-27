@@ -57,10 +57,12 @@ jobs:
         working-directory: mobile/howland-look
         run: |
           set -euo pipefail
-          [ -f /usr/include/sqlite3.h ] || { sudo apt-get update -q; sudo apt-get install -yq libsqlite3-dev; }
-          swiftc -swift-version 5 -warnings-as-errors -I test/sqlite ios/PhoneText.swift ios/PhoneEngine.swift \
-            ios/PhoneIndex.swift test/main.swift -lsqlite3 -o "$RUNNER_TEMP/look-check"
-          "$RUNNER_TEMP/look-check"
+          [ -f /usr/include/sqlite3.h ] && [ -f /usr/include/zlib.h ] \
+            || { sudo apt-get update -q; sudo apt-get install -yq libsqlite3-dev zlib1g-dev; }
+          swiftc -swift-version 5 -warnings-as-errors -I test/sqlite -I test/zlib ios/PhoneText.swift ios/PhoneEngine.swift \
+            ios/PhoneIndex.swift ios/WordText.swift test/main.swift -lsqlite3 -lz -o "$RUNNER_TEMP/look-check"
+          python3 test/word.py "$RUNNER_TEMP/word"
+          "$RUNNER_TEMP/look-check" "$RUNNER_TEMP/word"
           swiftc -swift-version 5 -parse ios/*.swift
       - name: Check the iPhone certificate and store profile
         env:

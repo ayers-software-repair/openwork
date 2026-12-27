@@ -24,6 +24,8 @@ final class PhoneIndex {
         let kind: String
         let key: String
         let name: String
+        /// Read from the small copy the phone keeps of a photo in iCloud, where small print may be missing.
+        let small: Bool
     }
 
     struct Match {
@@ -41,7 +43,7 @@ final class PhoneIndex {
     private enum Value { case text(String), number(Int), data(Data?) }
 
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-    private static let columns = "words.rowid, item.id, item.place, item.kind, item.key, item.name, passage.page, words.text, words.about"
+    private static let columns = "words.rowid, item.id, item.place, item.kind, item.key, item.name, passage.page, words.text, words.about, item.small"
     private static let joined = "words JOIN passage ON passage.id = words.rowid JOIN item ON item.id = passage.item"
     private var db: OpaquePointer?
 
@@ -62,7 +64,8 @@ final class PhoneIndex {
         try run("CREATE TABLE IF NOT EXISTS place(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, bookmark BLOB)")
         try run("""
             CREATE TABLE IF NOT EXISTS item(id INTEGER PRIMARY KEY, place INTEGER NOT NULL, kind TEXT NOT NULL,
-            key TEXT NOT NULL, name TEXT NOT NULL, stamp TEXT NOT NULL, UNIQUE(place, key))
+            key TEXT NOT NULL, name TEXT NOT NULL, stamp TEXT NOT NULL,
+            small INTEGER NOT NULL, UNIQUE(place, key))
             """)
         try run("CREATE TABLE IF NOT EXISTS passage(id INTEGER PRIMARY KEY, item INTEGER NOT NULL, page INTEGER NOT NULL)")
         try run("CREATE INDEX IF NOT EXISTS passage_item ON passage(item)")
@@ -108,11 +111,12 @@ final class PhoneIndex {
         return all
     }
 
-    func put(place: Int, kind: String, key: String, name: String, stamp: String, about: String, passages: [(page: Int, text: String)]) throws {
+    func put(place: Int, kind: String, key: String, name: String, stamp: String, small: Bool = false, about: String,
+             passages: [(page: Int, text: String)]) throws {
         try all {
             try clear("SELECT id FROM item WHERE place = ? AND key = ?", [.number(place), .text(key)])
-            try run("INSERT INTO item(place, kind, key, name, stamp) VALUES(?, ?, ?, ?, ?)",
-                    [.number(place), .text(kind), .text(key), .text(name), .text(stamp)])
+            try run("INSERT INTO item(place, kind, key, name, stamp, small) VALUES(?, ?, ?, ?, ?, ?)",
+                    [.number(place), .text(kind), .text(key), .text(name), .text(stamp), .number(small ? 1 : 0)])
             let item = Int(sqlite3_last_insert_rowid(db))
             for passage in passages {
                 try run("INSERT INTO passage(item, page) VALUES(?, ?)", [.number(item), .number(passage.page)])
@@ -157,9 +161,9 @@ final class PhoneIndex {
         var all: [Match] = []
         try run(sql, values) { row in
             let item = Item(id: Self.number(row, 1), place: Self.number(row, 2), kind: Self.text(row, 3),
-                            key: Self.text(row, 4), name: Self.text(row, 5))
+                            key: Self.text(row, 4), name: Self.text(row, 5), small: Self.number(row, 9) == 1)
             all.append(Match(id: Self.number(row, 0), item: item, page: Self.number(row, 6), text: Self.text(row, 7),
-                             about: Self.text(row, 8), snippet: Self.text(row, 9), whole: whole))
+                             about: Self.text(row, 8), snippet: Self.text(row, 10), whole: whole))
         }
         return all
     }

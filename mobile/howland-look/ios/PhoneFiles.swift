@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// The folders the person chose, through the permission the system saved for each.
 enum PhoneFiles {
-    enum Kind: String { case pdf, picture, rich, text }
+    enum Kind { case pdf, picture, rich, word, text }
 
     /// The folder, already opened. The caller stops the access.
     static func open(_ place: PhoneIndex.Place, _ index: PhoneIndex) -> URL? {
@@ -24,6 +24,7 @@ enum PhoneFiles {
         if type.conforms(to: .pdf) { return .pdf }
         if type.conforms(to: .image) { return .picture }
         if type.conforms(to: .rtf) { return .rich }
+        if type == UTType(filenameExtension: "docx") { return .word }
         return type.conforms(to: .text) ? .text : nil
     }
 

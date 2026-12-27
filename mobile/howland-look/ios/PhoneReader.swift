@@ -11,7 +11,8 @@ final class PhoneReader {
     private static let mostScans = 30
     private static let largestFile = 300 << 20
     private static let keys: Set<URLResourceKey> = [
-        .isDirectoryKey, .isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .contentTypeKey, .ubiquitousItemDownloadingStatusKey
+        .isDirectoryKey, .isPackageKey, .isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .contentTypeKey,
+        .ubiquitousItemDownloadingStatusKey
     ]
 
     private final class Document {
@@ -43,7 +44,7 @@ final class PhoneReader {
     private var known: [String: (id: Int, stamp: String)] = [:]
     private var complete = true
     private var done = 0
-    private var counts = ["read": 0, "cloud": 0, "large": 0, "other": 0, "failed": 0, "part": 0]
+    private var counts = ["read": 0, "cloud": 0, "large": 0, "other": 0, "failed": 0, "part": 0, "small": 0]
     private var closed: [String] = []
 
     init(_ index: PhoneIndex) throws {
@@ -123,35 +124,40 @@ final class PhoneReader {
     private func read(_ asset: PHAsset) throws {
         done += 1
         let stamp = String(asset.modificationDate?.timeIntervalSince1970 ?? 0)
-        if known.removeValue(forKey: asset.localIdentifier)?.stamp == stamp { return }
-        switch PhonePicture.photo(asset) {
-        case .cloud: count("cloud")
+        let less = stamp + " small"
+        let before = known.removeValue(forKey: asset.localIdentifier)?.stamp
+        if before == stamp { return }
+        // The small copy is read once, and never in place of what the full photo said before.
+        let useful = before != less && before?.hasSuffix(" small") != false
+        switch PhonePicture.photo(asset, side: PhonePicture.reading, small: useful) {
+        case .cloud: count(before == less ? "small" : "cloud")
+        case .picture(_, let small) where small && !useful: count(before == less ? "small" : "cloud")
         case .missing: count("failed")
-        case .data(let data):
+        case .picture(let image, let small):
             let taken = asset.creationDate.map { ", " + $0.formatted(date: .long, time: .omitted) } ?? ""
-            try keep(PhonePicture.upright(data, side: PhonePicture.reading), kind: "photo", key: asset.localIdentifier,
-                     name: "Photo" + taken, stamp: stamp)
+            try keep(image, kind: "photo", key: asset.localIdentifier, name: "Photo" + taken, stamp: small ? less : stamp, small: small)
         }
     }
 
-    private func keep(_ image: CGImage?, kind: String, key: String, name: String, stamp: String) throws {
+    private func keep(_ image: CGImage?, kind: String, key: String, name: String, stamp: String, small: Bool = false) throws {
         guard let image, let seen = try? PhonePicture.look(image, labels: true) else { return count("failed") }
         let about = ([kind == "photo" ? name : key] + seen.labels).joined(separator: ", ")
-        try keep(seen.text, kind: kind, key: key, name: name, stamp: stamp, about: about)
+        try keep(seen.text, kind: kind, key: key, name: name, stamp: stamp, small: small, about: about)
     }
 
-    private func keep(_ text: String, kind: String, key: String, name: String, stamp: String, about: String) throws {
+    private func keep(_ text: String, kind: String, key: String, name: String, stamp: String, small: Bool = false, about: String) throws {
         // The parts of a text file are numbered. A picture has one place to show, whatever it says.
         let parts = PhoneText.split(text).enumerated().map { (page: kind == "text" ? $0.offset + 1 : 0, text: $0.element) }
-        try keep(parts, kind: kind, key: key, name: name, stamp: stamp, about: about)
+        try keep(parts, kind: kind, key: key, name: name, stamp: stamp, small: small, about: about)
     }
 
-    private func keep(_ parts: [(page: Int, text: String)], kind: String, key: String, name: String, stamp: String, about: String) throws {
+    private func keep(_ parts: [(page: Int, text: String)], kind: String, key: String, name: String, stamp: String, small: Bool = false,
+                      about: String) throws {
         guard let place else { return }
         // Even without words it can be found by its name, date or what it shows.
-        try index.put(place: place.id, kind: kind, key: key, name: name, stamp: stamp, about: about,
+        try index.put(place: place.id, kind: kind, key: key, name: name, stamp: stamp, small: small, about: about,
                       passages: parts.isEmpty ? [(page: kind == "pdf" ? 1 : 0, text: "")] : parts)
-        count("read")
+        count(small ? "small" : "read")
     }
 
     // MARK: Files
@@ -163,8 +169,13 @@ final class PhoneReader {
         let values = try? file.resourceValues(forKeys: Self.keys)
         let remote = PhoneFiles.isRemote(file, values?.ubiquitousItemDownloadingStatus)
         if values?.isDirectory == true {
-            if name.hasPrefix(".") { files?.skipDescendants() }
-            if remote {
+            if name.hasPrefix(".") {
+                files?.skipDescendants()
+            } else if values?.isPackage == true {
+                // A document kept as a folder, as Pages may do.
+                done += 1
+                count("other")
+            } else if remote {
                 files?.skipDescendants()
                 complete = false
                 count("cloud")
@@ -192,6 +203,17 @@ final class PhoneReader {
             document = Document(pdf, key: key, name: name, stamp: stamp)
         case .picture:
             try keep(PhonePicture.upright(file, side: PhonePicture.reading), kind: "picture", key: key, name: name, stamp: stamp)
+        case .word:
+            guard size <= WordText.largestFile else { return count("large") }
+            do {
+                let (text, part) = try WordText.read(Data(contentsOf: file))
+                if part { count("part") }
+                try keep(text, kind: "text", key: key, name: name, stamp: stamp, about: key)
+            } catch WordText.Failure.large {
+                count("large")
+            } catch let error as PhoneIndex.Failure {
+                throw error
+            } catch { count("failed") }
         case .rich, .text:
             guard let text = try? (kind == .rich ? PhoneFiles.rich(file) : PhoneFiles.text(file)) else { return count("failed") }
             if kind == .text, size > PhoneText.largestText { count("part") }

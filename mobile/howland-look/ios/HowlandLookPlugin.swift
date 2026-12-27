@@ -203,7 +203,7 @@ public class HowlandLookPlugin: CAPPlugin, CAPBridgedPlugin {
             let matches = try index.search(question).map { match in
                 [
                     "id": match.id, "kind": match.item.kind, "name": match.item.name, "page": match.page,
-                    "text": match.snippet, "whole": match.whole
+                    "text": match.snippet, "whole": match.whole, "small": match.item.small
                 ] as [String: Any]
             }
             return ["matches": matches]
@@ -248,10 +248,10 @@ public class HowlandLookPlugin: CAPPlugin, CAPBridgedPlugin {
         let id = call.getInt("id") ?? 0
         work(call) { index in
             guard let (item, page, text) = try index.item(ofPassage: id) else { throw Refusal("Howland no longer has this.") }
-            let image = try PhoneFiles.withoutDownloads {
-                try autoreleasepool { try (item.kind == "photo" ? self.photo(item, index) : self.page(item, page, index)) }
+            let (image, small): (CGImage?, Bool) = try PhoneFiles.withoutDownloads {
+                try autoreleasepool { try item.kind == "photo" ? self.photo(item, index) : (self.page(item, page, index), false) }
             }
-            if let picture = image.flatMap(PhonePicture.encode) { return ["image": picture] }
+            if let picture = image.flatMap(PhonePicture.encode) { return ["image": picture, "small": small] }
             guard item.kind == "text" else { throw Refusal("Howland could not open this.") }
             return ["text": text]
         }
@@ -260,15 +260,15 @@ public class HowlandLookPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let gone = "It is no longer there, or Howland may no longer see it."
     private static let cloud = "It is in the cloud now, not on this phone."
 
-    private func photo(_ item: PhoneIndex.Item, _ index: PhoneIndex) throws -> CGImage? {
+    private func photo(_ item: PhoneIndex.Item, _ index: PhoneIndex) throws -> (CGImage?, Bool) {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [item.key], options: nil).firstObject else {
             try index.remove(items: [item.id])
             throw Refusal(Self.gone)
         }
-        switch PhonePicture.photo(asset) {
-        case .data(let data): return PhonePicture.upright(data, side: PhonePicture.showing)
+        switch PhonePicture.photo(asset, side: PhonePicture.showing) {
+        case .picture(let image, let small): return (image, small)
         case .cloud: throw Refusal(Self.cloud)
-        case .missing: return nil
+        case .missing: return (nil, false)
         }
     }
 

@@ -1,5 +1,6 @@
 // Copyright Ayers Electronics Inc. All rights reserved.
-// Runs on Linux: the search, the words given to the model and the check on what it writes.
+// Runs on Linux: Word files, the search, the words given to the model and the check on what it writes.
+// Its one argument is the folder word.py wrote.
 import Foundation
 
 var failures = 0
@@ -27,6 +28,28 @@ expect(PhoneText.decode(Data()) == "", "an empty file")
 expect(PhoneText.terms("Where is the photo of my dog's vaccine?") == ["\"dog\"", "\"vaccine\""], "the useful words")
 expect(PhoneText.terms("\" OR text:* NEAR(") == ["\"text\"", "\"near\""], "no search commands")
 
+// Word files.
+func word(_ name: String) -> (text: String, part: Bool, problem: WordText.Failure?) {
+    do {
+        let file = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent(name + ".docx")
+        let (text, part) = try WordText.read(Data(contentsOf: file))
+        return (text, part, nil)
+    } catch { return ("", false, error as? WordText.Failure) }
+}
+let contract = word("normal")
+expect(contract.problem == nil && !contract.part, "a Word file opens")
+expect(contract.text.contains("Boiler contract\nCafé & kitchen 85 dollars\n"), "its words in order")
+expect(contract.text.contains("Letterhead"), "its header")
+expect(contract.text.components(separatedBy: "Boxed").count == 2, "a text box is read once")
+for hidden in ["Nested", "macro", "https", "old price"] { expect(!contract.text.contains(hidden), "left out: \(hidden)") }
+expect(word("stored").text.contains("Café & kitchen 85 dollars"), "a file without compression")
+for name in ["damaged", "short", "empty", "broken", "tricks", "lying", "other"] {
+    expect(word(name).problem == .damaged, "refused: \(name)")
+}
+expect(word("oversized").problem == .large, "too large once unpacked")
+let endless = word("long")
+expect(endless.part && endless.text.utf8.count < PhoneText.largestText + (4 << 20), "a very long file is read in part")
+
 // The index, in a real database.
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -35,14 +58,16 @@ try index.addPlace(kind: "photos", name: "Photos")
 try index.addPlace(kind: "folder", name: "Papers", bookmark: Data([1, 2, 3]))
 let places = try index.places()
 expect(places.map(\.name) == ["Photos", "Papers"] && places[1].bookmark == Data([1, 2, 3]) && places[0].bookmark == nil, "places")
-try index.put(place: 1, kind: "photo", key: "a", name: "Photo, 3 March 2025", stamp: "1", about: "Photo, 3 March 2025, dog, beach", passages: [(0, "")])
+try index.put(place: 1, kind: "photo", key: "a", name: "Photo, 3 March 2025", stamp: "1 small", small: true, about: "Photo, 3 March 2025, dog, beach", passages: [(0, "")])
 try index.put(place: 2, kind: "pdf", key: "Home/boiler.pdf", name: "boiler.pdf", stamp: "1", about: "Home/boiler.pdf",
               passages: [(1, "Boiler warranty"), (7, "The engineer visits every October and charges 85 dollars.")])
 try index.put(place: 2, kind: "text", key: "notes.txt", name: "notes.txt", stamp: "1", about: "notes.txt",
               passages: (1...9).map { ($0, "October note \($0)") })
 expect(try index.search("a dog at the beach").map(\.item.key) == ["a"], "a photo by what it shows")
+expect(try index.search("dog").first?.item.small == true, "a small copy is marked")
 let visit = try index.search("How much does the engineer charge in October?")
 expect(visit.first?.page == 7 && visit.first?.item.name == "boiler.pdf" && visit.first?.snippet.contains("85") == true, "the page with the answer")
+expect(visit.allSatisfy { !$0.item.small } && visit.first?.snippet.isEmpty == false, "a full item is not marked")
 expect(visit.filter { $0.item.key == "notes.txt" }.count <= 2, "one file cannot fill the list")
 expect(visit.first?.whole == true && visit.last?.whole == false, "partial matches are marked")
 expect(try index.search("unicorn").isEmpty, "nothing matches")

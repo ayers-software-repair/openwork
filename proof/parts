@@ -1,2 +1,3 @@
 # Copyright Ayers Electronics Inc. All rights reserved.
-driver model
+parts: telemetry model
+jobs: ["shrink"]

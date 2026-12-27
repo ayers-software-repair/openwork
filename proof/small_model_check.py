@@ -108,8 +108,8 @@ def shrink():
                 return False, f"small/{name} is {w}x{h}"
         return True, ""
 
-    return ("Using ImageMagick, make a smaller copy of every picture in this folder whose longest side "
-            "is exactly 800 pixels, keeping proportions. Save each under the same name in a subfolder "
+    return ("Using ImageMagick, shrink every picture in this folder so that its longest side becomes "
+            "800 pixels, keeping proportions. Save each shrunk copy under the same name in a subfolder "
             "named small. Leave the originals unchanged."), check
 
 

@@ -182,12 +182,14 @@ def trials(binary):
 def telemetry(binary):
     """posthog's name points at loopback, so nothing can leave; the control shows we would see it."""
     report = {}
-    for case in ("off", "control_on"):
+    for case in ("off", "off_no_update_check", "control_on"):
         env = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS")}
         env["HOME"] = f"/tmp/home-{case}"
         os.makedirs(env["HOME"], exist_ok=True)
-        if case == "off":
+        if case != "control_on":
             env.update(OFF)
+        if case == "off_no_update_check":
+            env["CUA_DRIVER_RS_UPDATE_CHECK"] = "false"
         sock = f"/tmp/tel-{case}.sock"
         dump = open(f"{OUT}/tcpdump-{case}.txt", "w")
         cap = subprocess.Popen(["sudo", "tcpdump", "-l", "-n", "-i", "any", "port 443 or port 53"],
@@ -212,11 +214,11 @@ def telemetry(binary):
         report[case] = {
             "call_exit_codes": calls,
             "status": status.strip()[:300],
-            "connects_to_posthog_address": sum(m.group(2).endswith("127.0.0.2") for m in inet),
-            "packets_to_posthog_address": sum("> 127.0.0.2.443" in p for p in packets),
+            "connects_to_posthog_address": sum(m.group(2).endswith("127.0.0.77") for m in inet),
+            "packets_to_posthog_address": sum("> 127.0.0.77.443" in p for p in packets),
             "posthog_dns_lookups": sum("posthog" in p for p in packets),
             "other_inet_connects": sorted({f"{m.group(2)}:{m.group(1)}" for m in inet
-                                           if m.group(2) != "127.0.0.2"})[:20],
+                                           if m.group(2) != "127.0.0.77"})[:20],
             "names_looked_up": sorted(set(re.findall(r" A+\? (\S+?)\. ", " \n".join(packets))))[:20],
         }
     return report

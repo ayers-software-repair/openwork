@@ -22,14 +22,17 @@ jobs:
     timeout-minutes: 5
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
+      jobs: ${{ steps.parts.outputs.jobs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: parts
-        run: echo "parts=$(grep -v '^#' proof/parts)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "parts=$(sed -n 's/^parts: //p' proof/parts)" >> "$GITHUB_OUTPUT"
+          echo "jobs=$(sed -n 's/^jobs: //p' proof/parts)" >> "$GITHUB_OUTPUT"
 
   driver-window-in-front:
     needs: plan
-    if: contains(needs.plan.outputs.parts, 'driver')
+    if: contains(needs.plan.outputs.parts, 'front')
     runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
@@ -60,7 +63,7 @@ jobs:
 
   driver-telemetry:
     needs: plan
-    if: contains(needs.plan.outputs.parts, 'driver')
+    if: contains(needs.plan.outputs.parts, 'telemetry')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -80,7 +83,7 @@ jobs:
       - name: Watch for posthog with telemetry off, then on as the control
         run: |
           set -euo pipefail
-          echo "127.0.0.2 eu.i.posthog.com" | sudo tee -a /etc/hosts >/dev/null
+          echo "127.0.0.77 eu.i.posthog.com" | sudo tee -a /etc/hosts >/dev/null
           binary=$(find "$RUNNER_TEMP/driver" -type f -name cua-driver -perm -u+x | head -1)
           xvfb-run -a python3 proof/driver_check.py telemetry "$binary"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -99,7 +102,7 @@ jobs:
       fail-fast: false
       matrix:
         size: [9B, 4B]
-        job: [photos, duplicates, shrink, sound, csv, json, python, archive]
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
         include:
           - size: 9B
             revision: 3885219b6810b007914f3a7950a8d1b469d598a5

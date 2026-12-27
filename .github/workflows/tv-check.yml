@@ -74,8 +74,12 @@ jobs:
         env:
           # The TV images of Android 9 ask for a preview license. The runner has accepted this one's.
           IMAGE: system-images;android-28;google_apis;x86_64
+          # Without this the two tools look in different folders on the runner.
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+        timeout-minutes: 8
         run: |
           set -euo pipefail
+          mkdir -p "$ANDROID_AVD_HOME"
           sudo chmod 666 /dev/kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$tools/sdkmanager" --install emulator platform-tools "$IMAGE" </dev/null
@@ -83,8 +87,8 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd nine -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
-          timeout 300 "$adb" wait-for-device
-          timeout 300 "$adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          # Ends at once when the emulator does.
+          until "$adb" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do kill -0 $!; sleep 2; done
           "$adb" shell getprop ro.build.version.release
       - name: Check the connection there
         run: |

@@ -6,7 +6,7 @@ name: Phone app check
 on:
   pull_request:
     branches: [howland]
-    paths: ['mobile/**', '.github/actions/stage-phone/**', '.github/workflows/phone-check.yml', '.github/workflows/ios-submission.yml']
+    paths: ['mobile/**', '.github/actions/stage-phone/**', '.github/workflows/phone-check.yml', '.github/workflows/ios-submission.yml', 'scripts/release/check-ios-signing.py']
   workflow_dispatch:
 
 permissions:
@@ -43,3 +43,10 @@ jobs:
           swiftc -swift-version 5 -warnings-as-errors ios/PairingLink.swift ios/HTTPReader.swift test/main.swift -o "$RUNNER_TEMP/link-check"
           "$RUNNER_TEMP/link-check" "$GITHUB_WORKSPACE/_howland/_platform/pairing/testdata/vectors.json"
           swiftc -swift-version 5 -parse ios/*.swift
+      - name: Check the iPhone certificate and store profile
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: python3 scripts/release/check-ios-signing.py

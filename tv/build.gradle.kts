@@ -30,7 +30,6 @@ android {
         includeInBundle = false
     }
     lint {
-        textReport = true
         abortOnError = true
     }
     testOptions {

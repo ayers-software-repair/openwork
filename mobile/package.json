@@ -2,7 +2,7 @@
   "name": "howland-mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "Howland mobile (Capacitor) wrapper around the apps/app web build. Standalone npm project, intentionally outside the pnpm workspace.",
+  "description": "Howland on a phone: the desktop's shared workspace over a private pinned connection. Standalone npm project, intentionally outside the pnpm workspace.",
   "scripts": {
     "add:android": "cap add android",
     "add:ios": "cap add ios",
@@ -12,7 +12,8 @@
   "dependencies": {
     "@capacitor/android": "^7.4.0",
     "@capacitor/core": "^7.4.0",
-    "@capacitor/ios": "^7.4.0"
+    "@capacitor/ios": "^7.4.0",
+    "howland-pair": "file:./howland-pair"
   },
   "devDependencies": {
     "@capacitor/assets": "3.0.5",

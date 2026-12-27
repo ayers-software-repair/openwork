@@ -1,21 +1,26 @@
 # Howland Mobile (Capacitor)
 
-Native iOS and Android wrappers around the Howland web UI (`apps/app`), built with
-[Capacitor](https://capacitorjs.com/). This directory is a **standalone npm project** that
-lives at the repo root on purpose: the pnpm workspace globs `apps/*` and `packages/*`, so
-placing it under `apps/` would pull Capacitor into the workspace lockfile and break
-`pnpm install --frozen-lockfile` in the desktop build workflows. Install its deps with
+On iPhone this is a paired companion to Howland on your own computer. It shows the desktop's
+shared workspace: shared chats, the local model on the computer and the archives its owner allows.
+It is built with [Capacitor](https://capacitorjs.com/). This directory is a **standalone npm
+project** at the repo root on purpose: the pnpm workspace globs `apps/*` and `packages/*`, so
+placing it under `apps/` would pull Capacitor into the workspace lockfile. Install its deps with
 `npm install` from inside `mobile/`, not pnpm.
 
-## Status (honest)
+## The iPhone app
 
-**The Android path is build-verified**: on 2026-08-31 the full chain (web bundle ->
-`cap add android` -> `cap sync` -> `gradle assembleDebug`) produced a debug-signed APK
-locally, first try after one environment fix (a JDK with a compiler). Runtime behavior on
-a real device is still unvalidated, and iOS still needs a real macOS/Xcode environment
-plus signing keys to produce anything installable. The native `android/` and `ios/` projects are **generated on the
-runner** (they are not committed) by `npx cap add`. Runtime behavior (Electron-only APIs in
-the web app, connecting to a Howland server) has not been validated on a device.
+- `howland.ref` names the exact Howland commit the workspace comes from. That commit pins the
+  Platform release. `.github/actions/stage-phone` brings both in at build time; neither is copied here.
+- `howland-pair/` is the only native part. It reads the setup code with the camera, connects over
+  TLS 1.3 to that one private address, checks the certificate's fingerprint before it sends
+  anything, and keeps the connection in the phone's Keychain. The web page opens no address itself.
+- `prepare-ios.py` finishes the generated project: brand pictures, camera and local network
+  wording, and the `howland:` link.
+- `phone-check.yml` proves all of that on Linux. `ios-submission.yml` compiles and signs on a Mac
+  and records exactly what it built. It uploads nothing to Apple.
+
+The iPhone app has not yet been tried on a device. Android still wraps the older web UI below and
+has no pairing.
 
 ## What is here
 

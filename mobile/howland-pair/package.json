@@ -1,0 +1,16 @@
+{
+  "name": "howland-pair",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Howland's private connection from a phone to the main computer.",
+  "main": "package.json",
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "files": [
+    "ios",
+    "HowlandPair.podspec"
+  ]
+}

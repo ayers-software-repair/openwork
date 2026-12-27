@@ -1,0 +1,52 @@
+name: Phone app check
+
+# Linux only. Proves the iPhone app before a Mac is used: the pairing link and the answers it reads
+# against the shared contract, the shared workspace it shows, and the finished project around it.
+# It uploads nothing, because the workspace comes from a private repository.
+on:
+  pull_request:
+    branches: [howland]
+    paths: ['mobile/**', '.github/actions/stage-phone/**', '.github/workflows/phone-check.yml', '.github/workflows/ios-submission.yml', 'scripts/release/check-ios-signing.py']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: howland-phone-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    if: >-
+      github.repository == 'ayers-software-repair/openwork'
+      && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: ./.github/actions/stage-phone
+        with:
+          howland-token: ${{ secrets.RELEASES_PAT }}
+          platform-key: ${{ secrets.PLATFORM_READ_KEY }}
+      - name: Check the workspace and its private link
+        run: node --test _howland/phone/phone.test.mjs
+      - name: Check the pairing link and the answers it reads
+        working-directory: mobile/howland-pair
+        run: |
+          set -euo pipefail
+          swift --version
+          swiftc -swift-version 5 -warnings-as-errors ios/PairingLink.swift ios/HTTPReader.swift test/main.swift -o "$RUNNER_TEMP/link-check"
+          "$RUNNER_TEMP/link-check" "$GITHUB_WORKSPACE/_howland/_platform/pairing/testdata/vectors.json"
+          swiftc -swift-version 5 -parse ios/*.swift
+      - name: Check the iPhone certificate and store profile
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: python3 scripts/release/check-ios-signing.py

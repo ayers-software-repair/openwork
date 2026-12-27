@@ -42,4 +42,4 @@ jobs:
           swift --version
           swiftc -swift-version 5 -warnings-as-errors ios/PairingLink.swift ios/HTTPReader.swift test/main.swift -o "$RUNNER_TEMP/link-check"
           "$RUNNER_TEMP/link-check" "$GITHUB_WORKSPACE/_howland/_platform/pairing/testdata/vectors.json"
-          swiftc -swift-version 5 -frontend -parse ios/*.swift
+          swiftc -swift-version 5 -parse ios/*.swift

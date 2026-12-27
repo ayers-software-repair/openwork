@@ -1,0 +1,32 @@
+{
+  "_about": "Matching numbers, version 1 (PAIRING-CONTRACT.md). Every runtime's tests read this file. Made by a separate Python implementation.",
+  "cases": [
+    {
+      "pin": "AlbeA-MS2XxBmkSy_BI08d_FS3ntojzBz0TFOtWY5Jg",
+      "deviceNonce": "W9HE1kyetBuYq-AGc_gD5Jwwe_o2P17rrJ5NFuKK1yQ",
+      "hostNonce": "PP_CueVg8NyCrJRrrMWUwgXQ_xsrtzsH2OmweeoCCbM",
+      "name": "Living room",
+      "platform": "tv",
+      "promise": "nc2cn-LVDrwFpSey_BSsmwP5ytcue5xSJLEhOb23g08",
+      "number": "144782"
+    },
+    {
+      "pin": "nq0563hhfU9mR-ImDprgzkYrhBZRUNgUIHhy8lfozbg",
+      "deviceNonce": "RMvkpd7K1tq9xWFJObRr-FkbRaXSRYcjhPC2b9BQU7A",
+      "hostNonce": "z6gE8Nd0kUk2EsQK2-e_dn47FGqWDJw8CdLCL-A9YUU",
+      "name": "Büro – 2. Gerät",
+      "platform": "android",
+      "promise": "LPZWX8vmqKpbGm_p35RgPE-9zuc_LBTV4Sa7XHZPUcg",
+      "number": "033514"
+    },
+    {
+      "pin": "F87ZGIRAS8S_0PlWHXY9ps5RFpgcooDpPweTnzCG1SY",
+      "deviceNonce": "ERzq9Bt2imgue_nzO6I7T-VmM_37HUCFZk9vr-79CSg",
+      "hostNonce": "id5FoSb8pwwcE2uiLaemRIO1VoOBMhCv6bbAd2giL9I",
+      "name": "Mac mini",
+      "platform": "desktop",
+      "promise": "FLSDViLW-X5LM6qjKxli3TzqEAJ1mf3-rxqTiqsAeyQ",
+      "number": "972032"
+    }
+  ]
+}

@@ -11,13 +11,37 @@ placing it under `apps/` would pull Capacitor into the workspace lockfile. Insta
 
 - `howland.ref` names the exact Howland commit the workspace comes from. That commit pins the
   Platform release. `.github/actions/stage-phone` brings both in at build time; neither is copied here.
-- `howland-pair/` is the only native part. It reads the setup code with the camera, connects over
+- `howland-pair/` is the connection. It reads the setup code with the camera, connects over
   TLS 1.3 to that one private address, checks the certificate's fingerprint before it sends
   anything, and keeps the connection in the phone's Keychain. The web page opens no address itself.
-- `prepare-ios.py` finishes the generated project: brand pictures, camera and local network
+- `howland-look/` is Look on this phone. See below.
+- `prepare-ios.py` finishes the generated project: brand pictures, camera, photo and local network
   wording, and the `howland:` link.
-- `phone-check.yml` proves all of that on Linux. `ios-submission.yml` compiles and signs on a Mac
-  and records exactly what it built. It uploads nothing to Apple.
+- `phone-check.yml` proves all of that on Linux, then compiles the app on a Mac without signing it.
+  `ios-submission.yml` compiles and signs on a Mac and records exactly what it built. It uploads
+  nothing to Apple.
+
+### Look on this phone
+
+The person adds photos and folders, asks in plain words, and sees the matching photo or page with a
+short answer. All of it happens on the phone. It works without a paired computer and never uses one.
+
+- **Only what is added.** Photos go through the system's own full or limited choice, folders through
+  the system picker and its saved permission. The plugin has no call that changes, deletes or sends.
+- **The index** holds the words found, never a copy of a photo or file. It is one SQLite file in the
+  app's private storage, readable only while the phone is unlocked and left out of backups. One
+  button deletes it together with the list of places.
+- **What is read:** photos and pictures with Apple's Vision (words and what is shown), PDF pages with
+  PDFKit (a page without words is read as a picture), RTF, and any plain text such as notes, CSV,
+  Markdown, JSON or source code. Not Word, Excel, Pages, web pages, mail or video.
+- **Limits:** the first 400 pages of a PDF, 30 scanned pages in one PDF, the first 2 MB of a text file,
+  no other file over 300 MB. Items in iCloud that are not on the phone are counted, never downloaded.
+- **Reading** goes one photo, file or page at a time while the screen is open, and stops with it.
+- **The answer:** the index is searched first. `PhoneEngine` is one small interface; the phone is asked
+  each time whether an engine is available, and its model name is never used. Only Apple's on-device
+  model is there today. It gets the best few passages as text, has no tools, and its answer is shown
+  only if it names a passage and holds no number that is not in them. Without a model the search
+  results are shown, and the screen says why. A downloaded model would join `PhoneEngines`.
 
 The iPhone app has not yet been tried on a device. Android still wraps the older web UI below and
 has no pairing.

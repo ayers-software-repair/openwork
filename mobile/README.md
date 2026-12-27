@@ -32,10 +32,15 @@ short answer. All of it happens on the phone. It works without a paired computer
   app's private storage, readable only while the phone is unlocked and left out of backups. One
   button deletes it together with the list of places.
 - **What is read:** photos and pictures with Apple's Vision (words and what is shown), PDF pages with
-  PDFKit (a page without words is read as a picture), RTF, and any plain text such as notes, CSV,
-  Markdown, JSON or source code. Not Word, Excel, Pages, web pages, mail or video.
-- **Limits:** the first 400 pages of a PDF, 30 scanned pages in one PDF, the first 2 MB of a text file,
-  no other file over 300 MB. Items in iCloud that are not on the phone are counted, never downloaded.
+  PDFKit (a page without words is read as a picture), Word `.docx`, RTF, and any plain text such as
+  notes, CSV, Markdown, JSON or source code. Not Excel `.xlsx`, Pages, older Word, web pages, mail or
+  video.
+- **Word files** are read by `WordText.swift`: text only, unpacked in memory. It opens no macro, link,
+  picture or file inside the file, and refuses one that is damaged, over 50 MB, or over 20 MB of text
+  parts once unpacked.
+- **Limits:** the first 400 pages of a PDF, 30 scanned pages in one PDF, the first 2 MB of text in a
+  file, no other file over 300 MB. Items in iCloud that are not on the phone are counted, never
+  downloaded. When the phone holds a small copy of such a photo, that is read and marked instead.
 - **Reading** goes one photo, file or page at a time while the screen is open, and stops with it.
 - **The answer:** the index is searched first. `PhoneEngine` is one small interface; the phone is asked
   each time whether an engine is available, and its model name is never used. Only Apple's on-device

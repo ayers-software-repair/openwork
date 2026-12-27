@@ -9,6 +9,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import kotlin.concurrent.thread
 
@@ -110,7 +111,11 @@ class LinkTest {
             assertEquals("/pair/v1/leave", computer.requests.single().path)
             assertEquals("Bearer $credential", computer.requests.single().fields["authorization"])
         }
-        assertFalse(Paired(computer.address, computer.pin, credential, "x").leave())
+        FakeComputer { Reply(401, """{"error":"device_unknown"}""") }.use {
+            assertTrue(Paired(it.address, it.pin, credential, "x").leave())
+        }
+        val nobody = ServerSocket(0).use { Address("127.0.0.1", it.localPort) }
+        assertFalse(Paired(nobody, computer.pin, credential, "x").leave())
     }
 
     @Test

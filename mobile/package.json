@@ -13,6 +13,7 @@
     "@capacitor/android": "^7.4.0",
     "@capacitor/core": "^7.4.0",
     "@capacitor/ios": "^7.4.0",
+    "howland-look": "file:./howland-look",
     "howland-pair": "file:./howland-pair"
   },
   "devDependencies": {

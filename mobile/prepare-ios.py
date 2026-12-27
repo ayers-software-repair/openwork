@@ -18,6 +18,9 @@ settings = {
     "CFBundleDisplayName": "Howland",
     "CFBundleURLTypes": [{"CFBundleURLName": "repair.ayers.howland", "CFBundleURLSchemes": ["howland"]}],
     "NSCameraUsageDescription": "Howland uses the camera to read the setup code on your computer.",
+    "NSPhotoLibraryUsageDescription": "Howland looks through the photos you choose, on this phone, to answer you. It never changes or sends them.",
+    # The person changes the choice from Howland's own screen, so iOS need not ask again at each start.
+    "PHPhotoLibraryPreventAutomaticLimitedAccessAlert": True,
     "NSLocalNetworkUsageDescription": "Howland connects to your own computer on your home network.",
     # Only the system's own TLS and hashing are used.
     "ITSAppUsesNonExemptEncryption": False,
@@ -57,11 +60,12 @@ for target in splashes:
     shutil.copy(HERE / "assets/ios/splash.png", target)
 
 config = json.loads((APP / "capacitor.config.json").read_text())
-if config.get("packageClassList") != ["HowlandPairPlugin"] or config["server"].get("url"):
-    raise SystemExit("The app must hold exactly the pairing plugin and its own page.")
-for name in ("index.html", "phone.js", "desk/companion.js", "platform-chat/chat.js", "vendor/capacitor.js"):
+if sorted(config.get("packageClassList", [])) != ["HowlandLookPlugin", "HowlandPairPlugin"] or config["server"].get("url"):
+    raise SystemExit("The app must hold exactly its two plugins and its own page.")
+for name in ("index.html", "phone.js", "look.js", "desk/companion.js", "platform-chat/chat.js", "vendor/capacitor.js"):
     if not (APP / "public" / name).is_file():
         raise SystemExit(f"The app is missing {name}.")
-if "pod 'HowlandPair'" not in (HERE / "ios/App/Podfile").read_text():
-    raise SystemExit("The pairing plugin is not in the Podfile.")
+for name in ("HowlandPair", "HowlandLook"):
+    if f"pod '{name}'" not in (HERE / "ios/App/Podfile").read_text():
+        raise SystemExit(f"{name} is not in the Podfile.")
 print("The iPhone project is ready.")

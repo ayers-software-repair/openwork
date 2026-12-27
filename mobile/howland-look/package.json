@@ -1,0 +1,17 @@
+{
+  "name": "howland-look",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Finds the person's own photos and pages on the phone, without a connection.",
+  "main": "package.json",
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "files": [
+    "ios",
+    "HowlandLook.podspec",
+    "PrivacyInfo.xcprivacy"
+  ]
+}

@@ -12,8 +12,9 @@ import android.util.Log
 import java.net.Inet4Address
 
 /**
- * Lists the computers that have "Add a device" open, while the setup screen is open. A name on the
- * list is a hint and never trust: the numbers must still match.
+ * Lists the computers that have "Add a device" open: for the setup screen, and for a TV whose own
+ * computer no longer answers at its address. A name on the list is a hint and never trust: the
+ * numbers must still match, or the certificate of the computer that is already paired.
  */
 class Finder(context: Context, private val changed: (Map<String, Address>) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
@@ -25,7 +26,7 @@ class Finder(context: Context, private val changed: (Map<String, Address>) -> Un
     private val found = LinkedHashMap<String, Address>()
     private val waiting = ArrayDeque<NsdServiceInfo>()
     private var looking = false
-    private var stopped = false
+    @Volatile private var stopped = false
 
     private val listener = object : NsdManager.DiscoveryListener {
         override fun onServiceFound(service: NsdServiceInfo) = onMain {

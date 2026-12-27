@@ -179,7 +179,6 @@ class MainActivity : Activity() {
 
     private fun showFailure(error: Throwable) = showResult(
         when {
-            error is OldTv -> R.string.failed_old_tv
             error is WrongComputer -> R.string.failed_changed
             error is Refused && error.reason == "denied" -> R.string.failed_denied
             error is Refused && error.reason == "approval_timed_out" -> R.string.failed_time
@@ -227,7 +226,6 @@ class MainActivity : Activity() {
                     LinkService.State.CONNECTED -> R.string.status_connected
                     LinkService.State.NO_ANSWER -> R.string.status_no_answer
                     LinkService.State.OTHER_COMPUTER -> R.string.status_other
-                    LinkService.State.OLD_TV -> R.string.status_old_tv
                     else -> R.string.connecting
                 },
                 computer,
@@ -246,7 +244,10 @@ class MainActivity : Activity() {
         button(R.string.forget_no) { showConnected(computer) }.requestFocus()
         button(R.string.forget_yes) {
             LinkService.stop(this)
-            away({ Vault(this).forget() }) { showSearch() }
+            away({
+                val vault = Vault(this)
+                vault.load().also { vault.forget() }?.leave() ?: true
+            }) { told -> if (told.getOrDefault(false)) showSearch() else showResult(R.string.forget_alone) }
         }
     }
 

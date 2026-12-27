@@ -2,6 +2,7 @@
 package repair.ayers.howland.tv
 
 import android.annotation.SuppressLint
+import android.os.Build
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -14,16 +15,13 @@ import java.net.Socket
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
+import org.conscrypt.Conscrypt
 
 /** The certificate is not the paired computer's. Nothing was sent to it. */
 class WrongComputer : IOException("Another computer answers at this address")
-
-/** This TV's Android has no TLS 1.3, and the computer accepts nothing older. */
-class OldTv : IOException("The computer does not accept this older TV")
 
 /** The computer answered, but not with a yes. */
 class Refused(val status: Int, val reason: String) : IOException("The computer answered $status $reason")
@@ -35,21 +33,17 @@ class Refused(val status: Int, val reason: String) : IOException("The computer a
  * With no fingerprint yet, which is only while pairing, the first certificate is taken and kept for
  * every later connection of this link. Its owner is proven afterwards by the matching numbers.
  *
- * Android has TLS 1.3 from version 10. Fire OS 7 is Android 9 and gets TLS 1.2, only with forward
- * secrecy and authenticated encryption. A TV that has TLS 1.3 never goes lower.
+ * It speaks TLS 1.3 and nothing older. Android has that from version 10. Android 9, which is also Fire
+ * OS 7, gets it from the app.
  */
-class PinnedLink(
-    private val address: Address,
-    pin: String? = null,
-    private val protocols: Array<String> = newestProtocol(),
-) : Closeable {
+class PinnedLink(private val address: Address, pin: String? = null) : Closeable {
     var pin: String? = pin
         private set
 
     private class Open(val socket: SSLSocket, val input: InputStream)
     private class Head(val status: Int, val fields: Map<String, String>)
 
-    private val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(ThisCertificateOnly()), null) }
+    private val tls = newestTls().apply { init(null, arrayOf<TrustManager>(ThisCertificateOnly()), null) }
     private var open: Open? = null
     @Volatile private var current: Socket? = null
     @Volatile private var closed = false
@@ -65,6 +59,13 @@ class PinnedLink(
             while (head.status in 100..199) head = readHead(link.input)
             finish(link, head)
         }
+
+    /** Whether the right computer answers at this address. It is told nothing. */
+    fun isThere(): Boolean = try {
+        exchange { true }
+    } catch (_: IOException) {
+        false
+    }
 
     /**
      * Answers a job, and does the work only once the computer says it still wants it. It says so by
@@ -132,11 +133,7 @@ class PinnedLink(
             current = socket
             if (closed) throw IOException("closed")
             socket.soTimeout = ANSWER_MS
-            socket.enabledProtocols = protocols
-            if (TLS_13 !in protocols) {
-                socket.enabledCipherSuites = socket.supportedCipherSuites
-                    .filter { it.startsWith("TLS_ECDHE_") && ("_GCM_" in it || "_CHACHA20_" in it) }.toTypedArray()
-            }
+            socket.enabledProtocols = arrayOf(TLS_13)
             socket.startHandshake()
             // The trust check does not run when the system resumes an earlier session, so look again.
             val seen = Match.pin(socket.session.peerCertificates.first().encoded)
@@ -145,16 +142,12 @@ class PinnedLink(
             return Open(socket, BufferedInputStream(socket.inputStream))
         } catch (e: IOException) {
             drop()
-            throw when {
-                mismatch -> WrongComputer()
-                e is SSLException && TLS_13 !in protocols -> OldTv()
-                else -> e
-            }
+            throw if (mismatch) WrongComputer() else e
         }
     }
 
     private fun head(path: String, credential: String?, type: String, vararg more: String): ByteArray {
-        val lines = mutableListOf("POST $path HTTP/1.1", "Host: $address", "User-Agent: Howland-TV", "Content-Type: $type")
+        val lines = mutableListOf("POST $path HTTP/1.1", "Host: $address", "User-Agent: $AGENT", "Content-Type: $type")
         if (credential != null) lines += "Authorization: Bearer $credential"
         lines += more
         return (lines.joinToString("\r\n") + "\r\n\r\n").toByteArray()
@@ -250,9 +243,11 @@ class PinnedLink(
         private const val LARGEST_ANSWER = 64 shl 10
         private const val TLS_13 = "TLSv1.3"
 
-        private fun newestProtocol(): Array<String> {
-            val has13 = TLS_13 in SSLContext.getDefault().supportedSSLParameters.protocols
-            return arrayOf(if (has13) TLS_13 else "TLSv1.2")
-        }
+        /** The computer shows this version and system in its list of devices. */
+        private val AGENT = "Howland/${BuildConfig.VERSION_NAME} (Android TV ${Build.VERSION.RELEASE})"
+
+        private fun newestTls(): SSLContext =
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P) SSLContext.getInstance(TLS_13, Conscrypt.newProvider())
+            else SSLContext.getInstance("TLS")
     }
 }

@@ -18,6 +18,8 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import java.io.IOException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
@@ -29,7 +31,7 @@ import kotlin.concurrent.thread
  * the screen is on.
  */
 class LinkService : Service() {
-    enum class State { CONNECTING, CONNECTED, NO_ANSWER, OTHER_COMPUTER, OLD_TV, REMOVED }
+    enum class State { CONNECTING, CONNECTED, NO_ANSWER, OTHER_COMPUTER, REMOVED }
 
     private val bell = Object()
     private lateinit var power: PowerManager
@@ -87,8 +89,8 @@ class LinkService : Service() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         state = State.CONNECTING
         val vault = Vault(this)
-        val computer = vault.load() ?: return stopSelf()
-        val work = Work(computer, Tv(this)::perform)
+        var computer = vault.load() ?: return stopSelf()
+        val tv = Tv(this)
         var failures = 0
         while (!stopped) {
             if (isAsleep()) {
@@ -97,6 +99,7 @@ class LinkService : Service() {
                 continue
             }
             try {
+                val work = Work(computer, tv::perform)
                 PinnedLink(computer.address, computer.pin).use {
                     link = it
                     while (!stopped && !isAsleep()) {
@@ -114,13 +117,35 @@ class LinkService : Service() {
                 return stopSelf()
             } catch (e: IOException) {
                 if (stopped) return
-                state = when (e) {
-                    is WrongComputer -> State.OTHER_COMPUTER
-                    is OldTv -> State.OLD_TV
-                    else -> State.NO_ANSWER
+                state = if (e is WrongComputer) State.OTHER_COMPUTER else State.NO_ANSWER
+                val moved = if (failures < TRIES_BEFORE_SEARCH) null else search(computer)
+                if (stopped) return
+                if (moved == null) {
+                    rest(Work.pause(failures++))
+                } else {
+                    vault.save(moved)
+                    computer = moved
+                    failures = 0
                 }
-                rest(Work.pause(failures++))
             }
+        }
+    }
+
+    /** Looks for the computer at a new address. Its certificate decides, not the name it announces. */
+    private fun search(computer: Paired): Paired? {
+        val announced = LinkedBlockingQueue<Address>()
+        val finder = Finder(this) { announced += it.values }
+        finder.start()
+        try {
+            val until = SystemClock.elapsedRealtime() + SEARCH_MS
+            val tried = hashSetOf(computer.address)
+            while (!stopped) {
+                val address = announced.poll(until - SystemClock.elapsedRealtime(), TimeUnit.MILLISECONDS) ?: return null
+                if (tried.add(address)) computer.at(address)?.let { return it }
+            }
+            return null
+        } finally {
+            finder.stop()
         }
     }
 
@@ -158,6 +183,8 @@ class LinkService : Service() {
 
     companion object {
         private const val AWAKE_AFTER_DARK_MS = 5 * 60_000L
+        private const val TRIES_BEFORE_SEARCH = 3
+        private const val SEARCH_MS = 5_000L
 
         @Volatile
         var state = State.CONNECTING

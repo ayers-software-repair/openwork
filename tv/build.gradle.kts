@@ -13,6 +13,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -24,6 +25,9 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
+    }
+    buildFeatures {
+        buildConfig = true
     }
     dependenciesInfo {
         includeInApk = false
@@ -37,7 +41,9 @@ android {
     }
 }
 
-// The app itself has no library besides Kotlin's own. This one is for the tests.
 dependencies {
+    // Google's own TLS, the one inside newer Android. Android 9 has no TLS 1.3 without it.
+    implementation("org.conscrypt:conscrypt-android:2.10.0")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 }

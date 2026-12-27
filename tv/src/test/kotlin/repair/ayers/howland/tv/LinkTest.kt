@@ -91,16 +91,26 @@ class LinkTest {
     }
 
     @Test
-    fun anOlderTvUsesTls12OnlyWhereTheComputerAllowsIt() {
+    fun speaksNothingOlderThanTls13() {
         FakeComputer("TLSv1.2") { Reply(200, "{}") }.use {
-            PinnedLink(it.address, it.pin, arrayOf("TLSv1.2")).post("/x", emptyMap())
-            // A TV that has 1.3 never goes lower.
             assertThrows(IOException::class.java) { PinnedLink(it.address, it.pin).post("/x", emptyMap()) }
-            assertEquals(1, it.requests.size)
+            assertEquals(0, it.requests.size)
         }
-        FakeComputer("TLSv1.3") { Reply(200, "{}") }.use {
-            assertThrows(OldTv::class.java) { PinnedLink(it.address, it.pin, arrayOf("TLSv1.2")).post("/x", emptyMap()) }
+    }
+
+    @Test
+    fun knowsItsComputerAgainAndCanLeaveIt() {
+        val old = Address("10.0.0.2", 443)
+        val computer = FakeComputer { Reply(200, "{}") }
+        computer.use {
+            assertNull(Paired(old, "A".repeat(43), credential, "x").at(computer.address))
+            val found = Paired(old, computer.pin, credential, "x").at(computer.address)!!
+            assertEquals(0, computer.requests.size) // looking says nothing
+            assertTrue(found.leave())
+            assertEquals("/pair/v1/leave", computer.requests.single().path)
+            assertEquals("Bearer $credential", computer.requests.single().fields["authorization"])
         }
+        assertFalse(Paired(computer.address, computer.pin, credential, "x").leave())
     }
 
     @Test

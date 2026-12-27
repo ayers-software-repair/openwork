@@ -26,7 +26,7 @@
     <string name="cancel">Cancel</string>
     <string name="number_question">Does your computer show this number?</string>
     <string name="number_waiting">Now say yes on your computer.</string>
-    <string name="number_differs">The numbers were not the same. Nothing was saved.</string>
+    <string name="number_differs">The numbers were not the same. Nothing was saved. If you said yes on the computer, remove this TV there.</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
 
@@ -36,14 +36,12 @@
     <string name="failed_closed">On your computer, open “Add a device” again.</string>
     <string name="failed_changed">Another computer answered. Nothing was saved.</string>
     <string name="failed_unreachable">Your computer did not answer. Check that it is on and on the same network.</string>
-    <string name="failed_old_tv">Your computer does not accept this older TV yet. Update Howland on your computer.</string>
     <string name="failed_save">This TV could not save the connection. Try again.</string>
     <string name="again">Try again</string>
 
     <string name="status_connected">Connected to %1$s.</string>
-    <string name="status_no_answer">%1$s does not answer. Turn it on and open Howland there.</string>
-    <string name="status_other">Another computer uses the address of %1$s. Forget this computer and connect again.</string>
-    <string name="status_old_tv">%1$s does not accept this older TV. Update Howland there.</string>
+    <string name="status_no_answer">%1$s does not answer. Open Howland there. If that does not help, open “Add a device” there once.</string>
+    <string name="status_other">Another computer uses the address of %1$s. Open “Add a device” on %1$s, and this TV finds it again.</string>
     <string name="status_removed">Your computer removed this TV. You can connect again.</string>
     <string name="allow_text">If you allow Howland to appear over other apps, your computer can open an app, go to the home screen and show a message while you watch.</string>
     <string name="allow_button">Allow this</string>
@@ -51,7 +49,8 @@
     <string name="done">Done</string>
     <string name="forget">Forget this computer</string>
     <string name="forget_title">Forget %1$s?</string>
-    <string name="forget_text">It can no longer control this TV. Remove this TV in Howland on the computer too.</string>
+    <string name="forget_text">It can no longer control this TV.</string>
+    <string name="forget_alone">This TV forgot your computer, but the computer did not answer. Remove this TV there too.</string>
     <string name="forget_yes">Forget</string>
     <string name="forget_no">Keep</string>
 </resources>

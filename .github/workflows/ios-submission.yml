@@ -55,7 +55,8 @@ jobs:
 
   build-ios:
     if: github.repository == 'ayers-software-repair/openwork'
-    runs-on: macos-latest
+    # The image and Xcode Magpie's iPhone build uses.
+    runs-on: macos-26
     timeout-minutes: 60
     outputs:
       version: ${{ steps.ver.outputs.display }}
@@ -134,85 +135,24 @@ jobs:
           echo 'STAMP_VERSION=${{ steps.ver.outputs.version }}' >> "$GITHUB_ENV"
           echo 'DISPLAY_VERSION=${{ steps.ver.outputs.display }}' >> "$GITHUB_ENV"
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 11.4.0
+      - name: Select the pinned Xcode
+        run: |
+          set -euo pipefail
+          XCODE=/Applications/Xcode_26.5.app
+          [ -d "$XCODE" ] || { echo "::error::Xcode 26.5 is not installed"; exit 1; }
+          sudo xcode-select -s "$XCODE/Contents/Developer"
 
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          # See release.yml: pnpm's store keyed on the lockfile. This leg is on macos-latest at
-          # 10x, so the install it skips is the most expensive one in the estate.
-          cache: pnpm
 
-      - name: Stage the mobile web bundle
-        uses: ./.github/actions/stage-mobile-web
-
-      - name: Add + sync iOS platform
-        working-directory: mobile
-        run: |
-          if [ ! -d ios ]; then npx cap add ios; fi
-          npx cap sync ios
-
-      # Same self-hosted reality on iOS, but scoped narrowly rather than via the ATS kill
-      # switch -- see the step's inline comments for exactly what each key covers and why.
-      - name: Allow self-hosted http servers (iOS ATS)
-        working-directory: mobile
-        run: |
-          set -euo pipefail
-          P=ios/App/App/Info.plist
-          # Howland servers are self-hosted on the user's LAN, tailnet, or reachable by an
-          # mDNS ".local" name, and speak plain http (no cert). Per Apple DTS
-          # (developer.apple.com/forums/thread/66417): "[NSAllowsLocalNetworking] has no
-          # effect on IP address loads (http://192.168.1.39/). On iOS 10 and later such loads
-          # are always allowed." -- so literal LAN IPs (10.x/172.16-31.x/192.168.x) and literal
-          # tailnet IPs (100.64.0.0/10) already work with NO ATS exception at all; ATS simply
-          # doesn't apply to numeric IP literals. What DOES need an exception is unqualified
-          # bare hostnames (http://myhowland/) and ".local" mDNS hostnames
-          # (http://myhowland.local/) -- that's exactly what NSAllowsLocalNetworking covers.
-          #
-          # Deliberately NOT NSAllowsArbitraryLoads: that key disables ATS for every host the
-          # app ever talks to, including the public internet, and is the specific blanket
-          # pattern App Store review flags and requires a (frequently rejected) written
-          # justification for. NSAllowsLocalNetworking covers this app's actual connection
-          # patterns (LAN IP, tailnet IP, .local) without that blast radius. Do not swap this
-          # back to NSAllowsArbitraryLoads to "simplify" it -- it would reopen that review risk
-          # for zero functional gain.
-          #
-          # NOT covered by NSAllowsLocalNetworking (nor by the IP exemption above): plain-http
-          # to a public FQDN (e.g. a dyndns hostname) or a Tailscale MagicDNS name
-          # (foo.tailnet-name.ts.net) -- both are real dotted hostnames, not "local" by ATS's
-          # definition, so ATS would still block them. Add an NSExceptionDomains entry here
-          # if/when such a pattern is actually supported.
-          /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity' "$P" >/dev/null 2>&1 || \
-            /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' "$P"
-          /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsLocalNetworking' "$P" >/dev/null 2>&1 || \
-            /usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' "$P"
-          # Defensive: remove the blanket kill switch if anything (a previous run, a merge, a
-          # future "helpful" edit) left it in place, so the two are never both set at once.
-          /usr/libexec/PlistBuddy -c 'Delete :NSAppTransportSecurity:NSAllowsArbitraryLoads' "$P" >/dev/null 2>&1 || true
-          /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity' "$P"
-
-      # Local Network Privacy is a SEPARATE iOS gate from ATS (see Apple TN3179): it controls
-      # whether the app can open a connection to a local-network destination at all (LAN IP or
-      # .local host -- Apple's Local Network Privacy FAQ excludes VPN-type interfaces from its
-      # definition of "local network", which is why this is believed to NOT gate Tailscale
-      # traffic, since Tailscale presents to iOS as a VPN/tunnel interface; not verified
-      # on-device). Without NSLocalNetworkUsageDescription present, iOS never shows the "Allow
-      # Howland to find and connect to devices on your local network?" permission prompt and
-      # the connection just fails (NSURLErrorNotConnectedToInternet -- a transport error, not
-      # the TLS error ATS misconfiguration produces). This key was entirely absent before, so
-      # LAN/.local connections would have failed regardless of the ATS settings above.
-      - name: Declare local network usage (iOS)
-        working-directory: mobile
-        run: |
-          set -euo pipefail
-          P=ios/App/App/Info.plist
-          /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$P" >/dev/null 2>&1 || \
-            /usr/libexec/PlistBuddy -c 'Add :NSLocalNetworkUsageDescription string "Howland connects to your self-hosted Howland server on your local network."' "$P"
-          /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$P"
+      - name: Stage the iPhone app
+        id: stage
+        uses: ./.github/actions/stage-phone
+        with:
+          howland-token: ${{ secrets.RELEASES_PAT }}
+          platform-key: ${{ secrets.PLATFORM_READ_KEY }}
 
       - name: Install CocoaPods dependencies
         working-directory: mobile/ios/App
@@ -355,6 +295,32 @@ jobs:
           # identifiable once it is in a downloads folder beside anything else.
           cp "$found" out/Howland-Client-iOS-arm64.ipa
           ls -la out
+
+      - name: Record exactly what was built
+        if: ${{ !inputs.compile_proof }}
+        env:
+          HOWLAND_SHA: ${{ steps.stage.outputs.howland }}
+          PLATFORM: ${{ steps.stage.outputs.platform }}
+          BUILD: ${{ steps.ver.outputs.build }}
+        run: |
+          set -euo pipefail
+          app=$(find "$RUNNER_TEMP/App.xcarchive/Products/Applications" -maxdepth 1 -name '*.app')
+          codesign --verify --strict "$app"
+          signer=$(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=//p' | head -1)
+          jq -n --arg version "$DISPLAY_VERSION" --arg marketing "$STAMP_VERSION" --arg build "$BUILD" \
+            --arg openwork "$GITHUB_SHA" --arg howland "$HOWLAND_SHA" --arg platform "$PLATFORM" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg signer "$signer" \
+            --arg sha256 "$(shasum -a 256 out/Howland-Client-iOS-arm64.ipa | cut -d' ' -f1)" \
+            '{version:$version,marketingVersion:$marketing,iosBuild:$build,openwork:$openwork,howland:$howland,platform:$platform,runId:$run,runAttempt:$attempt,signer:$signer,sha256:$sha256}' \
+            | tee ios-record.json
+          { echo '```json'; cat ios-record.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.compile_proof }}
+        with:
+          name: ios-record
+          path: ios-record.json
+          retention-days: 90
+          if-no-files-found: error
 
       - name: Upload the submission binary
         if: ${{ !inputs.compile_proof }}

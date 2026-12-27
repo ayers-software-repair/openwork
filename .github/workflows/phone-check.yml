@@ -33,6 +33,14 @@ jobs:
         with:
           howland-token: ${{ secrets.RELEASES_PAT }}
           platform-key: ${{ secrets.PLATFORM_READ_KEY }}
+      # The version on the Mac image. It resolves the same Podfile and writes the same project here.
+      - name: Install the pods as the Mac does
+        working-directory: mobile/ios/App
+        run: |
+          set -euo pipefail
+          sudo gem install --no-document cocoapods -v 1.16.2
+          pod install
+          grep -F 'HowlandPair (1.0.0)' Podfile.lock
       - name: Check the workspace and its private link
         run: node --test _howland/phone/phone.test.mjs
       - name: Check the pairing link and the answers it reads

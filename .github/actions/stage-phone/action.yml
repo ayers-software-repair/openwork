@@ -65,5 +65,7 @@ runs:
         set -euo pipefail
         npm ci
         node ../_howland/phone/build.mjs "$PWD/dist" node_modules/@capacitor/core/dist/index.js
-        npx cap add ios
+        # On a Mac the tool would install the pods here, before prepare-ios.py raises the oldest iOS
+        # version the pairing plugin accepts. The caller installs them once the project is finished.
+        CAPACITOR_COCOAPODS_PATH=true npx cap add ios
         python3 prepare-ios.py

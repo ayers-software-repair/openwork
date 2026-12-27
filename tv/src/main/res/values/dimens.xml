@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright Ayers Electronics Inc. All rights reserved. -->
+<resources>
+    <!-- Some TVs cut off the edge of the picture. -->
+    <dimen name="screen_horizontal">58dp</dimen>
+    <dimen name="screen_vertical">32dp</dimen>
+    <dimen name="gap">12dp</dimen>
+    <dimen name="message_width">640dp</dimen>
+</resources>

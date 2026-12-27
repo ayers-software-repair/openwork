@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright Ayers Electronics Inc. All rights reserved. -->
+<resources>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:colorAccent">@color/coral</item>
+    </style>
+    <style name="Text">
+        <item name="android:textColor">@color/cream</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:maxWidth">760dp</item>
+    </style>
+    <style name="Title" parent="Text">
+        <item name="android:textSize">32sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="Number" parent="Text">
+        <item name="android:textSize">112sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:letterSpacing">0.05</item>
+    </style>
+    <style name="Address" parent="Text">
+        <item name="android:textSize">32sp</item>
+        <item name="android:fontFamily">monospace</item>
+    </style>
+    <style name="Row">
+        <item name="android:background">@drawable/row</item>
+        <item name="android:textColor">@color/row_text</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:minWidth">120dp</item>
+        <item name="android:paddingHorizontal">24dp</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+    <style name="Key" parent="Row">
+        <item name="android:minHeight">44dp</item>
+        <item name="android:minWidth">72dp</item>
+        <item name="android:paddingHorizontal">8dp</item>
+    </style>
+    <style name="Message">
+        <item name="android:background">@drawable/message</item>
+        <item name="android:textColor">@color/cream</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:padding">24dp</item>
+    </style>
+</resources>

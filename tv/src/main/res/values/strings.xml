@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright Ayers Electronics Inc. All rights reserved. -->
+<resources>
+    <string name="app_name" translatable="false">Howland</string>
+    <string name="message">Howland: %1$s</string>
+    <string name="link_channel">Connection to your computer</string>
+    <string name="link_notification">Connected to your computer</string>
+
+    <string name="search_title">Connect to your computer</string>
+    <string name="search_text">On your computer, open Howland and choose “Add a device”.</string>
+    <string name="search_looking">Looking for your computer…</string>
+    <string name="search_found">Choose your computer:</string>
+    <string name="search_connect">Connect to %1$s</string>
+    <string name="search_type">Type the address instead</string>
+
+    <string name="type_title">Type the address</string>
+    <string name="type_text">Your computer shows it under “Add a device”.</string>
+    <string name="type_wrong">This is not an address at home. It looks like 192.168.1.20:41234.</string>
+    <string name="type_field">Address so far: %1$s</string>
+    <string name="type_dot">Dot</string>
+    <string name="type_colon">Colon</string>
+    <string name="type_delete">Delete</string>
+    <string name="type_connect">Connect</string>
+
+    <string name="connecting">Connecting to %1$s…</string>
+    <string name="cancel">Cancel</string>
+    <string name="number_question">Does your computer show this number?</string>
+    <string name="number_waiting">Now say yes on your computer.</string>
+    <string name="number_differs">The numbers were not the same. Nothing was saved. If you said yes on the computer, remove this TV there.</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+
+    <string name="failed_title">Not connected</string>
+    <string name="failed_denied">Your computer said no.</string>
+    <string name="failed_time">Nobody answered in time.</string>
+    <string name="failed_closed">On your computer, open “Add a device” again.</string>
+    <string name="failed_changed">Another computer answered. Nothing was saved.</string>
+    <string name="failed_unreachable">Your computer did not answer. Check that it is on and on the same network.</string>
+    <string name="failed_save">This TV could not save the connection. Try again.</string>
+    <string name="again">Try again</string>
+
+    <string name="status_connected">Connected to %1$s.</string>
+    <string name="status_no_answer">%1$s does not answer. Open Howland there. If that does not help, open “Add a device” there once.</string>
+    <string name="status_other">Another computer uses the address of %1$s. Open “Add a device” on %1$s, and this TV finds it again.</string>
+    <string name="status_removed">Your computer removed this TV. You can connect again.</string>
+    <string name="allow_text">If you allow Howland to appear over other apps, your computer can open an app, go to the home screen and show a message while you watch.</string>
+    <string name="allow_button">Allow this</string>
+    <string name="allow_missing">This TV does not offer this choice. Everything else works.</string>
+    <string name="done">Done</string>
+    <string name="forget">Forget this computer</string>
+    <string name="forget_title">Forget %1$s?</string>
+    <string name="forget_text">It can no longer control this TV.</string>
+    <string name="forget_alone">This TV forgot your computer, but the computer did not answer. Remove this TV there too.</string>
+    <string name="forget_yes">Forget</string>
+    <string name="forget_no">Keep</string>
+</resources>
